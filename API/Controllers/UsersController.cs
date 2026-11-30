@@ -64,6 +64,14 @@ namespace API.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] User user)
         {
+            // נוסף בגרסה 11: בדיקת תקינות גם בשרת (הגנה מפני עקיפת הדף)
+            List<string> errors = UserValidator.Validate(user);
+            if (errors.Count > 0)
+            {
+                Console.WriteLine($"[Register] Failed, invalid data: {user.Username}");
+                return BadRequest(errors);
+            }
+
             if (await _userDb.UsernameExistsAsync(user.Username))
             {
                 Console.WriteLine($"[Register] Failed, username taken: {user.Username}");

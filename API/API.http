@@ -1,14 +1,14 @@
 @API_HostAddress = http://localhost:5210
 
-### 31. שליפת כל המשתמשים
+### 1. שליפת כל המשתמשים
 GET {{API_HostAddress}}/api/users
 Accept: application/json
 
 ### 2. שליפת משתמש לפי ID (לדוגמה ID = 1)
-GET {{API_HostAddress}}/api/users/18
+GET {{API_HostAddress}}/api/users/1
 Accept: application/json
 
-### 3. הוספת משתמש חדש
+### 3. הוספת משתמש חדש (נתונים תקינים)
 POST {{API_HostAddress}}/api/users
 Content-Type: application/json
 
@@ -20,13 +20,23 @@ Content-Type: application/json
   "isActive": true
 }
 
+### 3ב. הרשמה עם נתונים לא תקינים: מצפים לקוד 400 ולשלוש שגיאות
+POST {{API_HostAddress}}/api/users
+Content-Type: application/json
+
+{
+  "username": "a",
+  "email": "not-an-email",
+  "password": "123"
+}
+
 ### 4. בדיקת התחברות (Login)
 POST {{API_HostAddress}}/api/users/login
 Content-Type: application/json
 
 {
   "username": "admin",
-  "password": "123456"
+  "password": "admin"
 }
 
 ### 5. עדכון תפקיד משתמש (RoleID = 3)

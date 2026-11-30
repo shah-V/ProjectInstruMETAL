@@ -1,5 +1,4 @@
 ﻿@page "/register"
-@using System.Net.Mail
 @using Model
 @inject HttpClient Http
 @inject NavigationManager Navigation
@@ -52,11 +51,11 @@
 
             <!-- Form -->
             <form class="space-y-4 relative z-10" @onsubmit:preventDefault>
-                
+
                 <!-- Username -->
                 <Field Id="username"
                        Label="שם משתמש"
-                       Hint="באנגלית ומספרים בלבד"
+                       Hint="באנגלית, ספרות וקו תחתון (3-20 תווים)"
                        Icon="person"
                        Placeholder="e.g. shred_master"
                        @bind-Value="username" />
@@ -72,7 +71,7 @@
                 <!-- Password -->
                 <Field Id="password"
                        Label="סיסמה"
-                       Hint="מינימום 8 תווים"
+                       Hint="מינימום 8 תווים, אות אחת וספרה אחת"
                        Icon="lock"
                        Type="password"
                        Placeholder="••••••••••••"
@@ -105,7 +104,7 @@
             <!-- Login Link -->
             <div class="text-center">
                 <p class="font-body-md text-xs text-on-surface-variant">
-                    כבר רשום למערכת? 
+                    כבר רשום למערכת?
                     <a href="login" class="font-headline-sm text-xs font-semibold text-purple-400 hover:text-purple-300 hover:underline transition-all mr-1.5 inline-flex items-center gap-1">
                         <span>התחבר כאן</span>
                         <span class="material-symbols-outlined text-[14px] rtl:rotate-180">arrow_forward</span>
@@ -131,7 +130,7 @@
     {
         errorMessage = null;
 
-        // 1. בדיקות תקינות קלט ב-C#
+        // 1. בדיקות קלט בסיסיות לפני שפונים לשרת
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(email) ||
             string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(confirmPassword))
         {
@@ -139,12 +138,25 @@
             return;
         }
 
-        if (!MailAddress.TryCreate(email.Trim(), out _))
+        // נוסף בגרסה 11: בדיקת תקינות בעזרת המחלקה המשותפת שב-Model
+        // בודקים שדה אחרי שדה ומציגים את השגיאה הראשונה שנמצאה
+        string error = UserValidator.ValidateUsername(username);
+        if (error == "")
         {
-            errorMessage = "כתובת האימייל לא תקינה.";
+            error = UserValidator.ValidateEmail(email);
+        }
+        if (error == "")
+        {
+            error = UserValidator.ValidatePassword(password);
+        }
+
+        if (error != "")
+        {
+            errorMessage = error;
             return;
         }
 
+        // אימות הסיסמה שייך רק לטופס, ולכן נשאר בדף
         if (password != confirmPassword)
         {
             errorMessage = "הסיסמה ואימות הסיסמה לא זהים.";
@@ -158,7 +170,7 @@
             // 2. קריאה ל-API לבדיקת קיומם של שם המשתמש והאימייל
             bool usernameExists = await Http.GetFromJsonAsync<bool>(
                 $"api/users/exists/{Uri.EscapeDataString(username.Trim())}");
-            
+
             if (usernameExists)
             {
                 errorMessage = "שם המשתמש כבר תפוס. בחרו שם אחר.";
@@ -167,7 +179,7 @@
 
             bool emailExists = await Http.GetFromJsonAsync<bool>(
                 $"api/users/email-exists/{Uri.EscapeDataString(email.Trim())}");
-            
+
             if (emailExists)
             {
                 errorMessage = "האימייל הזה כבר רשום במערכת.";
