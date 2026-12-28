@@ -1,0 +1,281 @@
+﻿@page "/profile"
+@using System.Net
+@using Microsoft.AspNetCore.Components.Forms
+@inject HttpClient Http
+@inject UserSession Session
+@inject NavigationManager Navigation
+
+<PageTitle>עריכת פרופיל | instruMETAL</PageTitle>
+
+@if (Session.IsLoggedIn)
+{
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8 dir-rtl">
+
+        <div class="border-b border-purple-900/20 pb-5">
+            <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">עריכת פרופיל</h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">
+                מחובר כ-<span class="text-purple-300 font-semibold">@Session.Username</span>
+            </p>
+        </div>
+
+        <!-- אזור 1: תמונת פרופיל -->
+        <section class="metal-card p-6 space-y-5">
+            <h2 class="text-lg font-semibold text-white">תמונת פרופיל</h2>
+
+            <div class="flex flex-col sm:flex-row items-center gap-6">
+                <div class="profile-avatar-lg">
+                    @if (selectedImageUrl != string.Empty)
+                    {
+                        <img src="@selectedImageUrl" alt="תצוגה מקדימה" />
+                    }
+                    else if (Session.ProfileImageUrl != string.Empty)
+                    {
+                        <img src="@Session.ProfileImageUrl" alt="תמונת פרופיל" />
+                    }
+                    else
+                    {
+                        <span>@GetFirstLetter()</span>
+                    }
+                </div>
+
+                <div class="flex-1 space-y-3 text-center sm:text-right w-full">
+                    <p class="text-xs text-zinc-400">
+                        בחרו קובץ PNG או JPG. התמונה מוקטנת אוטומטית בדפדפן ל-300×300 לפני השליחה.
+                    </p>
+
+                    <InputFile accept=".jpg,.jpeg,.png"
+                               OnChange="SelectImageAsync"
+                               disabled="@isBusy"
+                               class="block w-full text-xs text-zinc-300 file:ml-3 file:py-2 file:px-4 file:rounded-xl file:border file:border-purple-500/30 file:bg-purple-950/60 file:text-purple-200 hover:file:bg-purple-900/60 cursor-pointer" />
+
+                    @if (selectedImage != null)
+                    {
+                        <div class="flex items-center justify-center sm:justify-start gap-2 pt-1">
+                            <button type="button"
+                                    disabled="@isBusy"
+                                    @onclick="SaveImageAsync"
+                                    class="btn-metal-primary text-xs disabled:opacity-50">
+                                שמירת התמונה
+                            </button>
+                            <button type="button"
+                                    disabled="@isBusy"
+                                    @onclick="CancelImage"
+                                    class="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs hover:bg-zinc-800 cursor-pointer disabled:opacity-50">
+                                ביטול
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(imageMessage))
+            {
+                <div class="p-3 rounded-xl border text-xs @(imageIsError ? "bg-red-950/40 border-red-500/30 text-red-300" : "bg-purple-950/40 border-purple-500/30 text-purple-200")">
+                    @imageMessage
+                </div>
+            }
+        </section>
+
+        <!-- אזור 2: שינוי סיסמה -->
+        <section class="metal-card p-6 space-y-4">
+            <h2 class="text-lg font-semibold text-white">שינוי סיסמה</h2>
+
+            @if (!string.IsNullOrEmpty(passwordMessage))
+            {
+                <div class="p-3 rounded-xl border text-xs @(passwordIsError ? "bg-red-950/40 border-red-500/30 text-red-300" : "bg-green-950/40 border-green-500/30 text-green-300")">
+                    @passwordMessage
+                </div>
+            }
+
+            <div class="space-y-3 max-w-md">
+                <div class="space-y-1">
+                    <label class="block text-xs text-zinc-300" for="new-password">סיסמה חדשה</label>
+                    <input id="new-password"
+                           type="password"
+                           dir="ltr"
+                           @bind="newPassword"
+                           class="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-purple-500" />
+                </div>
+
+                <div class="space-y-1">
+                    <label class="block text-xs text-zinc-300" for="confirm-password">אימות סיסמה חדשה</label>
+                    <input id="confirm-password"
+                           type="password"
+                           dir="ltr"
+                           @bind="confirmPassword"
+                           class="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-purple-500" />
+                </div>
+
+                <button type="button"
+                        disabled="@isBusy"
+                        @onclick="ChangePasswordAsync"
+                        class="btn-metal-primary text-xs mt-2 disabled:opacity-50">
+                    עדכון סיסמה
+                </button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private const int MaxImageBytes = 1024 * 1024; // 1MB - תואם להגבלה ב-API
+
+    private bool isBusy = false;
+
+    // תצוגה מקדימה לפני שמירה (עד שלוחצים שמירה, לא נשמר כלום בבסיס הנתונים)
+    private byte[]? selectedImage;
+    private string selectedImageUrl = string.Empty;
+    private string? imageMessage;
+    private bool imageIsError = false;
+
+    // שדות שינוי סיסמה
+    private string newPassword = string.Empty;
+    private string confirmPassword = string.Empty;
+    private string? passwordMessage;
+    private bool passwordIsError = false;
+
+    protected override void OnInitialized()
+    {
+        if (!Session.IsLoggedIn)
+        {
+            Navigation.NavigateTo("login");
+        }
+    }
+
+    private string GetFirstLetter()
+    {
+        if (string.IsNullOrEmpty(Session.Username))
+            return "?";
+
+        return Session.Username.Substring(0, 1).ToUpper();
+    }
+
+    private async Task SelectImageAsync(InputFileChangeEventArgs e)
+    {
+        imageMessage = null;
+        imageIsError = false;
+
+        try
+        {
+            // הדפדפן מקטין את התמונה ל-300x300 וממיר ל-JPEG כדי לחסוך מקום בבסיס הנתונים
+            IBrowserFile file = await e.File.RequestImageFileAsync("image/jpeg", 300, 300);
+
+            using Stream stream = file.OpenReadStream(MaxImageBytes);
+            using MemoryStream memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+
+            selectedImage = memory.ToArray();
+            selectedImageUrl = "data:image/jpeg;base64," + Convert.ToBase64String(selectedImage);
+            imageMessage = "התמונה עוד לא נשמרה. אפשר לבחור תמונה אחרת, או ללחוץ על שמירה.";
+        }
+        catch (Exception)
+        {
+            selectedImage = null;
+            selectedImageUrl = string.Empty;
+            imageIsError = true;
+            imageMessage = "לא ניתן לקרוא את הקובץ. בחרו תמונה מסוג PNG או JPG.";
+        }
+    }
+
+    private async Task SaveImageAsync()
+    {
+        if (selectedImage == null)
+            return;
+
+        isBusy = true;
+        imageMessage = null;
+        imageIsError = false;
+
+        try
+        {
+            HttpResponseMessage response = await Http.PutAsJsonAsync(
+                $"api/users/{Session.UserId}/image", selectedImage);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // חשוב: קודם מעדכנים את ה-Session (וזה מרענן מיד את הסרגל העליון), ורק אז מאפסים
+                Session.SetProfileImage(selectedImage);
+                selectedImage = null;
+                selectedImageUrl = string.Empty;
+                imageMessage = "התמונה נשמרה בהצלחה.";
+            }
+            else
+            {
+                imageIsError = true;
+                imageMessage = "שמירת התמונה נכשלה.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            imageIsError = true;
+            imageMessage = "שגיאת תקשורת מול השרת.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private void CancelImage()
+    {
+        selectedImage = null;
+        selectedImageUrl = string.Empty;
+        imageMessage = null;
+        imageIsError = false;
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        passwordMessage = null;
+        passwordIsError = false;
+
+        if (string.IsNullOrWhiteSpace(newPassword))
+        {
+            passwordIsError = true;
+            passwordMessage = "יש להזין סיסמה חדשה.";
+            return;
+        }
+
+        if (newPassword != confirmPassword)
+        {
+            passwordIsError = true;
+            passwordMessage = "הסיסמאות אינן תואמות.";
+            return;
+        }
+
+        isBusy = true;
+
+        try
+        {
+            HttpResponseMessage response = await Http.PatchAsJsonAsync(
+                $"api/users/{Session.UserId}/password", newPassword);
+
+            if (response.IsSuccessStatusCode)
+            {
+                newPassword = string.Empty;
+                confirmPassword = string.Empty;
+                passwordMessage = "הסיסמה עודכנה בהצלחה.";
+            }
+            else if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                string serverError = await response.Content.ReadAsStringAsync();
+                passwordIsError = true;
+                passwordMessage = string.IsNullOrWhiteSpace(serverError) ? "הסיסמה אינה עומדת בדרישות." : serverError;
+            }
+            else
+            {
+                passwordIsError = true;
+                passwordMessage = "עדכון הסיסמה נכשל.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            passwordIsError = true;
+            passwordMessage = "שגיאת תקשורת מול השרת.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

@@ -178,6 +178,21 @@
             // 4. שמירת המשתמש בשירות ה-Session שמלווה את כל דפי האתר
             Session.Login(user);
 
+            // 4ב. טעינת תמונת הפרופיל מהשרת (404 = למשתמש עוד אין תמונה, ממשיכים עם האות הראשונה)
+            try
+            {
+                HttpResponseMessage imageResponse = await Http.GetAsync($"api/users/{user.Id}/image");
+                if (imageResponse.IsSuccessStatusCode)
+                {
+                    byte[]? image = await imageResponse.Content.ReadFromJsonAsync<byte[]>();
+                    Session.SetProfileImage(image);
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // לא חוסמים כניסה אם טעינת התמונה נכשלה
+            }
+
             // 5. הפניה לדף הראשי המתאים לפי תפקיד המשתמש (RBAC)
             if (user.RoleId == 4) // Admin
             {

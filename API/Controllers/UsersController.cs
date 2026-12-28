@@ -8,6 +8,7 @@ namespace API.Controllers
     [Route("api/[controller]")]
     public class UsersController : ControllerBase
     {
+        private const int MaxImageBytes = 1024 * 1024; // מגבלת גודל תמונה: 1MB
         private readonly UserDB _userDb;
 
         public UsersController(UserDB userDb)
@@ -20,13 +21,10 @@ namespace API.Controllers
         public async Task<IActionResult> GetAll()
         {
             var users = await _userDb.GetAllUsersAsync();
-
-            // לא מחזירים גיבובי סיסמאות לצד הלקוח
             foreach (var user in users)
             {
                 user.Password = string.Empty;
             }
-
             return Ok(users);
         }
 
@@ -40,6 +38,31 @@ namespace API.Controllers
 
             user.Password = string.Empty;
             return Ok(user);
+        }
+
+        // GET: api/users/5/image
+        [HttpGet("{id:int}/image")]
+        public async Task<ActionResult<byte[]>> GetProfileImage(int id)
+        {
+            byte[]? image = await _userDb.GetProfileImageAsync(id);
+            if (image == null)
+                return NotFound();
+
+            return Ok(image);
+        }
+
+        // PUT: api/users/5/image
+        [HttpPut("{id:int}/image")]
+        public async Task<IActionResult> UpdateProfileImage(int id, [FromBody] byte[] image)
+        {
+            if (image == null || image.Length == 0 || image.Length > MaxImageBytes)
+                return BadRequest("Image must be between 1 byte and 1 MB.");
+
+            bool updated = await _userDb.UpdateProfileImageAsync(id, image);
+            if (!updated)
+                return NotFound();
+
+            return NoContent();
         }
 
         // GET: api/users/exists/shredder
@@ -62,7 +85,6 @@ namespace API.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] User user)
         {
-            // ולידציה גם בצד השרת למניעת עקיפה של הטופס
             List<string> errors = UserValidator.Validate(user);
             if (errors.Count > 0)
             {
@@ -95,7 +117,7 @@ namespace API.Controllers
         {
             var user = await _userDb.CheckLoginAsync(request.Username, request.Password);
             if (user == null)
-                return Unauthorized(new { message = "שם משתמש או סיסמה שגויים" }); // הודעה זהה גם למשתמש מוקפא כדי לא לחשוף סטטוס חשבון
+                return Unauthorized(new { message = "שם משתמש או סיסמה שגויים" });
 
             user.Password = string.Empty;
             return Ok(user);
@@ -112,7 +134,7 @@ namespace API.Controllers
             return Ok(new { message = "תפקיד המשתמש עודכן בהצלחה" });
         }
 
-        // PUT: api/users/5/active?isActive=false (הפעלה או הקפאה של משתמש)
+        // PUT: api/users/5/active?isActive=false
         [HttpPut("{id:int}/active")]
         public async Task<IActionResult> SetActive(int id, [FromQuery] bool isActive)
         {
@@ -127,6 +149,11 @@ namespace API.Controllers
         [HttpPatch("{id}/password")]
         public async Task<IActionResult> UpdatePassword(int id, [FromBody] string newPassword)
         {
+            // שימוש במתודת הבדיקה המרכזית ב-UserValidator גם לעדכון סיסמה
+            string error = UserValidator.ValidatePassword(newPassword);
+            if (!string.IsNullOrEmpty(error))
+                return BadRequest(error);
+
             bool success = await _userDb.UpdatePasswordAsync(id, newPassword);
             if (!success)
                 return NotFound(new { message = "המשתמש לא נמצא" });
@@ -145,7 +172,7 @@ namespace API.Controllers
             return Ok(new { message = "האימייל עודכן בהצלחה" });
         }
 
-        // DELETE: api/users/5 (Hard Delete)
+        // DELETE: api/users/5
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
@@ -156,7 +183,7 @@ namespace API.Controllers
             return Ok(new { message = "המשתמש נמחק בהצלחה" });
         }
 
-        // PATCH: api/users/5/soft-delete (Soft Delete - הפיכה ללא פעיל)
+        // PATCH: api/users/5/soft-delete
         [HttpPatch("{id}/soft-delete")]
         public async Task<IActionResult> SoftDelete(int id)
         {
@@ -176,7 +203,6 @@ namespace API.Controllers
         }
     }
 
-    // מחלקת עזר לקבלת נתוני התחברות
     public class LoginRequest
     {
         public string Username { get; set; } = string.Empty;

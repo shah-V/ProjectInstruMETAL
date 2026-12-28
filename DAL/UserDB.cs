@@ -323,5 +323,48 @@ namespace DAL
             Console.WriteLine($"[Users] Read user counts for {result.Count} roles");
             return result;
         }
+
+        // 14. שמירת תמונת פרופיל כמערך בתים (BLOB)
+        public async Task<bool> UpdateProfileImageAsync(int userId, byte[] image)
+        {
+            using var conn = new MySqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            string sql = "UPDATE Users SET ProfileImage = @image WHERE UserID = @userId;";
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@image", image);
+            cmd.Parameters.AddWithValue("@userId", userId);
+
+            bool updated = await cmd.ExecuteNonQueryAsync() > 0;
+            if (updated)
+            {
+                Console.WriteLine($"[Users] Profile image of user {userId} saved");
+            }
+            else
+            {
+                Console.WriteLine($"[Users] Profile image save failed: no user with id {userId}");
+            }
+            return updated;
+        }
+
+        // 15. שליפת תמונת פרופיל בנפרד (כדי שרשימת המשתמשים לא תמשוך את כל התמונות בלי צורך)
+        public async Task<byte[]?> GetProfileImageAsync(int userId)
+        {
+            using var conn = new MySqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            string sql = "SELECT ProfileImage FROM Users WHERE UserID = @userId;";
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@userId", userId);
+
+            object? result = await cmd.ExecuteScalarAsync();
+            // null = אין משתמש כזה, DBNull.Value = המשתמש קיים אבל העמודה ריקה (עוד לא העלה תמונה)
+            if (result == null || result == DBNull.Value)
+            {
+                return null;
+            }
+
+            return (byte[])result;
+        }
     }
 }

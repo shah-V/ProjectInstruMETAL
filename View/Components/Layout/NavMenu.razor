@@ -1,7 +1,7 @@
 ﻿@* 
    רכיב משותף: סרגל ניווט עליון (NavMenu)
-   תיאור: מציג קישורי ניווט (מאגר שירים, להקות, מורים), כפתורי התחברות לאורחים, ואזור אישי + גישה מהירה לפי תפקיד למשתמשים מחוברים.
-   הרשאות: דינמי לפי מצב התחברות ותפקיד (Student, Teacher, Admin).
+   תיאור: מציג קישורי ניווט (מאגר שירים, להקות, מורים), כפתורי התחברות לאורחים, ותפריט פרופיל למשתמשים מחוברים.
+   הרשאות: תפריט האזור האישי דינמי לפי מצב התחברות ותפקיד.
 *@
 
 @implements IDisposable
@@ -11,121 +11,161 @@
 <header class="bg-[#09090b]/85 backdrop-blur-md border-b border-purple-900/20 sticky top-0 z-50">
     <div class="w-full px-4 sm:px-6 max-w-7xl mx-auto flex items-center justify-between h-16 dir-rtl">
 
-        <!-- לוגו ושם האתר: אם המשתמש מחובר, לחיצה מובילה לאזור האישי ולא לדף הבית -->
-        <a class="font-headline-md text-headline-md font-semibold tracking-tight text-white flex items-center gap-2.5 hover:opacity-90 transition-opacity"
-           href="@(Session.IsLoggedIn ? "student-dashboard" : "")">
+        <!-- לוגו ושם האתר -->
+        <a class="font-headline-md text-headline-md font-semibold tracking-tight text-white flex items-center gap-2.5 hover:opacity-90 transition-opacity" href="">
             <img alt="instruMETAL Logo" class="w-9 h-9 sm:w-10 sm:h-10 object-contain opacity-95" src="images/InstrumentalLogo.png">
-            <span class="tracking-wider text-sm sm:text-base font-semibold">instruMETAL</span>
+            <span class="tracking-wider text-sm sm:text-base font-semibold hidden sm:inline-block">instruMETAL</span>
         </a>
 
-        <!-- קישורי ניווט מרכזיים (מסך רחב) -->
-        <nav class="hidden md:flex items-center gap-7">
-            <a class="text-zinc-400 font-label-md text-xs hover:text-purple-300 transition-colors duration-150 flex items-center gap-1.5" href="songs-catalog">
-                <span class="material-symbols-outlined text-[16px] text-purple-400/70">library_music</span>
-                <span>מאגר שירים</span>
-            </a>
-            <a class="text-zinc-400 font-label-md text-xs hover:text-purple-300 transition-colors duration-150 flex items-center gap-1.5" href="bands">
-                <span class="material-symbols-outlined text-[16px] text-purple-400/70">album</span>
-                <span>להקות</span>
-            </a>
-            <a class="text-zinc-400 font-label-md text-xs hover:text-purple-300 transition-colors duration-150 flex items-center gap-1.5" href="teachers">
-                <span class="material-symbols-outlined text-[16px] text-purple-400/70">school</span>
-                <span>מורים</span>
-            </a>
-        </nav>
-
-        <!-- כפתורי משתמש / התחברות -->
-        <div class="flex items-center gap-1.5 sm:gap-2">
+        <!-- תפריט האתר המרכזי -->
+        <nav class="hidden md:flex items-center gap-4">
+            <NavLink class="site-link flex items-center gap-1.5" href="" Match="NavLinkMatch.All">
+                <span class="material-symbols-outlined text-[16px] opacity-70">home</span>
+                <span>דף הבית</span>
+            </NavLink>
+            
             @if (Session.IsLoggedIn)
             {
-                <!-- כפתור אזור אישי: מופיע לכל משתמש מחובר -->
-                <a href="student-dashboard"
-                   class="text-purple-100 font-label-md text-xs font-medium hover:text-white transition-all flex items-center gap-1.5 bg-purple-950/60 hover:bg-purple-900/60 border border-purple-500/30 px-2.5 sm:px-3 py-1.5 rounded-lg">
-                    <span class="material-symbols-outlined text-[16px] text-purple-400">person</span>
-                    <span>אזור אישי</span>
-                    <span class="hidden lg:inline text-purple-300/80">(@Session.Username)</span>
-                </a>
+                <NavLink class="site-link flex items-center gap-1.5" href="@GetDashboardUrl()">
+                    <span class="material-symbols-outlined text-[16px] opacity-70">dashboard</span>
+                    <span>לוח הבקרה</span>
+                </NavLink>
+            }
 
-                <!-- כפתור קטן למורים (RoleId 3 ומעלה) -->
-                @if (Session.RoleId >= 3)
-                {
-                    <a href="teacher-dashboard"
-                       title="לוח בקרה למורה"
-                       class="px-2 py-1 rounded-md bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 hover:bg-indigo-900/60 hover:text-white text-[11px] font-medium transition-colors flex items-center gap-1">
-                        <span class="material-symbols-outlined text-[14px]">music_note</span>
-                        <span>מורה</span>
-                    </a>
-                }
+            <NavLink class="site-link flex items-center gap-1.5" href="songs-catalog">
+                <span class="material-symbols-outlined text-[16px] opacity-70">library_music</span>
+                <span>מאגר שירים</span>
+            </NavLink>
+            <NavLink class="site-link flex items-center gap-1.5" href="bands">
+                <span class="material-symbols-outlined text-[16px] opacity-70">album</span>
+                <span>להקות</span>
+            </NavLink>
+            <NavLink class="site-link flex items-center gap-1.5" href="teachers">
+                <span class="material-symbols-outlined text-[16px] opacity-70">school</span>
+                <span>מורים</span>
+            </NavLink>
+        </nav>
 
-                <!-- כפתור קטן נוסף לאדמין (RoleId 4) -->
-                @if (Session.RoleId == 4)
-                {
-                    <a href="admin-dashboard"
-                       title="ניהול מערכת"
-                       class="px-2 py-1 rounded-md bg-amber-950/50 border border-amber-500/30 text-amber-200 hover:bg-amber-900/50 hover:text-white text-[11px] font-medium transition-colors flex items-center gap-1">
-                        <span class="material-symbols-outlined text-[14px]">shield_person</span>
-                        <span>ניהול</span>
-                    </a>
-                }
-
-                <!-- כפתור התנתקות -->
-                <button type="button"
-                        @onclick="Logout"
-                        class="px-2.5 py-1.5 rounded-lg bg-red-950/30 border border-red-500/30 text-red-300 font-label-md text-xs hover:bg-red-900/40 hover:border-red-400/50 transition-all duration-200 cursor-pointer mr-1">
-                    יציאה
+        <!-- אזור צד שמאל: כפתורי התחברות או תמונת פרופיל -->
+        <div class="flex items-center relative">
+            @if (Session.IsLoggedIn)
+            {
+                <!-- עיגול תמונת הפרופיל -->
+                <button type="button" @onclick="ToggleMenu" class="profile-avatar-btn focus:outline-none">
+                    @if (!string.IsNullOrEmpty(Session.ProfileImageUrl))
+                    {
+                        <img src="@Session.ProfileImageUrl" alt="תמונת פרופיל" />
+                    }
+                    else
+                    {
+                        <span>@GetFirstLetter()</span>
+                    }
                 </button>
+
+                <!-- תפריט נפתח (מופיע רק כשהמשתמש לחץ על העיגול) -->
+                @if (menuOpen)
+                {
+                    <div class="profile-dropdown">
+                        <div class="px-4 py-3 border-b border-purple-900/30">
+                            <p class="text-sm font-semibold text-white">@Session.Username</p>
+                            <p class="text-[11px] text-zinc-400 font-mono" dir="ltr">@Session.Email</p>
+                            <div class="mt-1.5 inline-block px-2 py-0.5 rounded bg-purple-950/60 text-purple-300 text-[10px]">
+                                @Session.RoleName
+                            </div>
+                        </div>
+                        <div class="py-1">
+                            <button type="button" @onclick="GoToProfile" class="w-full text-right px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors flex items-center gap-2">
+                                <span class="material-symbols-outlined text-[16px]">manage_accounts</span>
+                                עריכת פרופיל
+                            </button>
+                            <button type="button" @onclick="Logout" class="w-full text-right px-4 py-2 text-xs text-red-400 hover:bg-red-950/40 hover:text-red-300 transition-colors flex items-center gap-2">
+                                <span class="material-symbols-outlined text-[16px]">logout</span>
+                                יציאה
+                            </button>
+                        </div>
+                    </div>
+                }
             }
             else
             {
-                <a class="text-purple-300 border-b border-purple-500 pb-0.5 font-label-md text-xs transition-colors" href="login">
-                    התחברות
-                </a>
-                <a class="hidden sm:inline-flex items-center justify-center px-3.5 py-1.5 rounded-lg bg-purple-950/40 border border-purple-500/30 text-purple-200 font-label-md text-xs hover:bg-purple-900/40 hover:border-purple-400/50 transition-all duration-200" href="register">
-                    הרשמה בחינם
-                </a>
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                    <a class="text-purple-300 border-b border-purple-500 pb-0.5 font-label-md text-xs transition-colors" href="login">
+                        התחברות
+                    </a>
+                    <a class="inline-flex items-center justify-center px-3.5 py-1.5 rounded-lg bg-purple-950/40 border border-purple-500/30 text-purple-200 font-label-md text-xs hover:bg-purple-900/40 hover:border-purple-400/50 transition-all duration-200" href="register">
+                        הרשמה בחינם
+                    </a>
+                </div>
             }
         </div>
     </div>
 
-    <!-- תפריט משנה מותאם למובייל (מסך צר) -->
+    <!-- תפריט מותאם למובייל (יוצג רק במסכים קטנים ורק עבור קישורי הליבה) -->
     <nav class="flex md:hidden items-center justify-around border-t border-purple-900/20 bg-zinc-950/90 py-2 px-4 dir-rtl text-xs text-zinc-300">
-        <a href="songs-catalog" class="hover:text-purple-300 flex items-center gap-1">
+        <NavLink class="hover:text-purple-300 flex items-center gap-1 p-1" href="songs-catalog">
             <span class="material-symbols-outlined text-[15px] text-purple-400">library_music</span>
-            <span>מאגר שירים</span>
-        </a>
-        <a href="bands" class="hover:text-purple-300 flex items-center gap-1">
+            <span class="hidden min-[400px]:inline">שירים</span>
+        </NavLink>
+        <NavLink class="hover:text-purple-300 flex items-center gap-1 p-1" href="bands">
             <span class="material-symbols-outlined text-[15px] text-purple-400">album</span>
-            <span>להקות</span>
-        </a>
-        <a href="teachers" class="hover:text-purple-300 flex items-center gap-1">
+            <span class="hidden min-[400px]:inline">להקות</span>
+        </NavLink>
+        <NavLink class="hover:text-purple-300 flex items-center gap-1 p-1" href="teachers">
             <span class="material-symbols-outlined text-[15px] text-purple-400">school</span>
-            <span>מורים</span>
-        </a>
+            <span class="hidden min-[400px]:inline">מורים</span>
+        </NavLink>
     </nav>
 </header>
 
 @code {
+    private bool menuOpen = false;
+
     protected override void OnInitialized()
     {
-        // הרשמה לאירוע שינוי המצב ב-Session
         Session.OnChange += OnSessionChanged;
     }
 
     private void OnSessionChanged()
     {
-        // עדכון ה-UI של ה-NavMenu בצורה בטוחה
         InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleMenu()
+    {
+        menuOpen = !menuOpen;
+    }
+
+    private void GoToProfile()
+    {
+        menuOpen = false;
+        Navigation.NavigateTo("profile");
     }
 
     private void Logout()
     {
+        menuOpen = false;
         Session.Logout();
         Navigation.NavigateTo("");
     }
 
+    // שולף את האות הראשונה משם המשתמש לתצוגה אם אין תמונה
+    private string GetFirstLetter()
+    {
+        if (string.IsNullOrEmpty(Session.Username))
+            return "?";
+        return Session.Username.Substring(0, 1).ToUpper();
+    }
+
+    // ניווט דינמי ללוח הבקרה לפי תפקיד
+    private string GetDashboardUrl()
+    {
+        if (Session.RoleId == 4) return "admin-dashboard";
+        if (Session.RoleId == 3) return "teacher-dashboard";
+        return "student-dashboard";
+    }
+
     public void Dispose()
     {
-        // ביטול ההרשמה למניעת דליפות זיכרון
         Session.OnChange -= OnSessionChanged;
     }
 }

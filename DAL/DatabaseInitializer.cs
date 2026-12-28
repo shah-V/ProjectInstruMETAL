@@ -17,8 +17,9 @@ namespace DAL
                 ? connectionString
                 : connectionString.TrimEnd(';') + $";Database={DatabaseName};";
 
-            // 3. הרצת יצירת הטבלאות והזנת נתוני הבדיקה בתוך instruMETALDB
+            // 3. הרצת יצירת הטבלאות, עדכון עמודות חסרות והזנת נתוני הבדיקה בתוך instruMETALDB
             await CreateTablesAsync(dbConnectionString);
+            await AddProfileImageColumnAsync(dbConnectionString);
             await SeedRolesAsync(dbConnectionString);
             await SeedUsersAsync(dbConnectionString);
 
@@ -69,7 +70,7 @@ namespace DAL
                     RoleName VARCHAR(50) NOT NULL UNIQUE
                 );",
 
-                // 2. טבלת משתמשים (Users) - כולל IsActive ו-CreatedAt
+                // 2. טבלת משתמשים (Users) - כולל IsActive, ProfileImage ו-CreatedAt
                 @"CREATE TABLE IF NOT EXISTS Users (
                     UserID INT AUTO_INCREMENT PRIMARY KEY,
                     Username VARCHAR(50) NOT NULL,
@@ -77,6 +78,7 @@ namespace DAL
                     PasswordHash VARCHAR(255) NOT NULL,
                     RoleID INT NOT NULL,
                     IsActive BOOLEAN DEFAULT TRUE,
+                    ProfileImage MEDIUMBLOB NULL,
                     CreatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (RoleID) REFERENCES Roles(RoleID)
                 );",
@@ -141,6 +143,32 @@ namespace DAL
             }
 
             Console.WriteLine("[DB] All seven tables are ready");
+        }
+
+        // הוספת עמודת ProfileImage לטבלת Users קיימת (כי CREATE TABLE IF NOT EXISTS לא משנה טבלה שכבר נוצרה)
+        private static async Task AddProfileImageColumnAsync(string dbConnectionString)
+        {
+            using var conn = new MySqlConnection(dbConnectionString);
+            await conn.OpenAsync();
+
+            // בודקים בטבלת המידע של השרת אם העמודה כבר קיימת כדי לא להריץ ALTER TABLE יותר מפעם אחת
+            string checkSql = @"
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Users' AND COLUMN_NAME = 'ProfileImage';";
+
+            using var checkCmd = new MySqlCommand(checkSql, conn);
+            long count = Convert.ToInt64(await checkCmd.ExecuteScalarAsync());
+            if (count > 0)
+            {
+                return;
+            }
+
+            // MEDIUMBLOB מאפשר שמירה עד 16MB (לעומת BLOB שמוגבל ל-64KB), ו-NULL אומר שמשתמש חדש מתחיל בלי תמונה
+            string alterSql = "ALTER TABLE Users ADD COLUMN ProfileImage MEDIUMBLOB NULL;";
+            using var alterCmd = new MySqlCommand(alterSql, conn);
+            await alterCmd.ExecuteNonQueryAsync();
+
+            Console.WriteLine("[DB] Added column ProfileImage to Users");
         }
 
         // הכנסת תפקידי ברירת מחדל
