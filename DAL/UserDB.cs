@@ -12,14 +12,14 @@ namespace DAL
             _connectionString = connectionString;
         }
 
-        // פעולה פרטית להמרת שורה מתוצאת השאילתה לאובייקט User
+        // המרת שורה מתוצאת השאילתה לאובייקט User
         private static User ReadUser(MySqlDataReader reader)
         {
             return new User(
                 id: reader.GetInt32("UserID"),
                 username: reader.GetString("Username"),
                 email: reader.GetString("Email"),
-                password: reader.GetString("PasswordHash"), // מכיל את מחרוזת הגיבוב המלאה
+                password: reader.GetString("PasswordHash"),
                 roleId: reader.GetInt32("RoleID"),
                 roleName: reader.GetString("RoleName"),
                 isActive: reader.GetBoolean("IsActive"),
@@ -77,13 +77,13 @@ namespace DAL
             return null;
         }
 
-        // 3. הוספת משתמש חדש - שמירת גיבוב סיסמה בעזרת BCrypt
+        // 3. הוספת משתמש חדש עם גיבוב סיסמה ב-BCrypt
         public async Task<int> AddUserAsync(User user)
         {
             using var conn = new MySqlConnection(_connectionString);
             await conn.OpenAsync();
 
-            int roleId = user.RoleId == 0 ? 2 : user.RoleId; // ברירת מחדל Student (2)
+            int roleId = user.RoleId == 0 ? 2 : user.RoleId; // ברירת מחדל: Student
 
             string sql = @"
                 INSERT INTO Users (Username, Email, PasswordHash, RoleID, IsActive)
@@ -93,10 +93,7 @@ namespace DAL
             using var cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@username", user.Username);
             cmd.Parameters.AddWithValue("@email", user.Email);
-
-            // גיבוב הסיסמה לפני שמירתה בבסיס הנתונים
             cmd.Parameters.AddWithValue("@password", BCrypt.Net.BCrypt.HashPassword(user.Password));
-
             cmd.Parameters.AddWithValue("@roleId", roleId);
             cmd.Parameters.AddWithValue("@isActive", user.IsActive);
 
@@ -109,7 +106,7 @@ namespace DAL
             return newId;
         }
 
-        // 4. בדיקה אם שם משתמש כבר תפוס
+        // 4. בדיקה אם שם משתמש כבר קיים
         public async Task<bool> UsernameExistsAsync(string username)
         {
             using var conn = new MySqlConnection(_connectionString);
@@ -123,7 +120,7 @@ namespace DAL
             return count > 0;
         }
 
-        // 5. בדיקה אם אימייל כבר תפוס
+        // 5. בדיקה אם אימייל כבר קיים
         public async Task<bool> EmailExistsAsync(string email)
         {
             using var conn = new MySqlConnection(_connectionString);
@@ -137,18 +134,18 @@ namespace DAL
             return count > 0;
         }
 
-        // 6. בדיקת התחברות - אימות בעזרת BCrypt.Verify מול הגיבוב השמור
+        // 6. בדיקת התחברות ואימות סיסמה מול הגיבוב השמור
         public async Task<User?> CheckLoginAsync(string username, string password)
         {
             using var conn = new MySqlConnection(_connectionString);
             await conn.OpenAsync();
 
-            // שולפים את המשתמש לפי שם משתמש בלבד (ואם הוא פעיל)
+            // שולפים לפי שם משתמש בלבד בלי סינון IsActive ב-SQL, כדי להבחין בלוג בין משתמש לא קיים למשתמש מוקפא
             string sql = @"
                 SELECT u.UserID, u.Username, u.Email, u.PasswordHash, u.RoleID, u.IsActive, u.CreatedAt, r.RoleName
                 FROM Users u
                 JOIN Roles r ON u.RoleID = r.RoleID
-                WHERE u.Username = @username AND u.IsActive = TRUE;";
+                WHERE u.Username = @username;";
 
             using var cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@username", username);
@@ -162,7 +159,13 @@ namespace DAL
 
             User user = ReadUser(reader);
 
-            // בדיקה אם הסיסמה שהוקלדה תואמת לגיבוב השמור (כולל חילוץ המלח)
+            // חסימת כניסה למשתמש שהמנהל הגדיר כלא פעיל, גם אם הסיסמה נכונה
+            if (!user.IsActive)
+            {
+                Console.WriteLine($"[Login] Failed, user is not active: {username}");
+                return null;
+            }
+
             if (BCrypt.Net.BCrypt.Verify(password, user.Password))
             {
                 Console.WriteLine($"[Login] Success: {user.Username} ({user.RoleName})");
@@ -196,7 +199,30 @@ namespace DAL
             return updated;
         }
 
-        // 8. עדכון סיסמה - גיבוב הסיסמה החדשה בעזרת BCrypt
+        // 8. הפעלה או הקפאה של משתמש (שומר את ההיסטוריה במקום מחיקה)
+        public async Task<bool> SetUserActiveAsync(int userId, bool isActive)
+        {
+            using var conn = new MySqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            string sql = "UPDATE Users SET IsActive = @isActive WHERE UserID = @userId;";
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@isActive", isActive);
+            cmd.Parameters.AddWithValue("@userId", userId);
+
+            bool updated = await cmd.ExecuteNonQueryAsync() > 0;
+            if (updated)
+            {
+                Console.WriteLine($"[Users] User {userId} active = {isActive}");
+            }
+            else
+            {
+                Console.WriteLine($"[Users] Active change failed: no user with id {userId}");
+            }
+            return updated;
+        }
+
+        // 9. עדכון סיסמה חדשה (מגובבת ב-BCrypt)
         public async Task<bool> UpdatePasswordAsync(int userId, string newPassword)
         {
             using var conn = new MySqlConnection(_connectionString);
@@ -204,8 +230,6 @@ namespace DAL
 
             string sql = "UPDATE Users SET PasswordHash = @password WHERE UserID = @userId;";
             using var cmd = new MySqlCommand(sql, conn);
-
-            // גיבוב הסיסמה החדשה
             cmd.Parameters.AddWithValue("@password", BCrypt.Net.BCrypt.HashPassword(newPassword));
             cmd.Parameters.AddWithValue("@userId", userId);
 
@@ -221,7 +245,7 @@ namespace DAL
             return updated;
         }
 
-        // 9. עדכון אימייל
+        // 10. עדכון אימייל
         public async Task<bool> UpdateEmailAsync(int userId, string newEmail)
         {
             using var conn = new MySqlConnection(_connectionString);
@@ -244,7 +268,7 @@ namespace DAL
             return updated;
         }
 
-        // 10. מחיקה קשה של משתמש לפי ID (Hard Delete)
+        // 11. מחיקה סופית של משתמש (Hard Delete)
         public async Task<bool> DeleteUserAsync(int userId)
         {
             using var conn = new MySqlConnection(_connectionString);
@@ -266,29 +290,13 @@ namespace DAL
             return deleted;
         }
 
-        // 11. מחיקה רכה של משתמש (Soft Delete) - שינוי סטטוס ל-IsActive = FALSE
+        // 12. מחיקה רכה - משתמשת ב-SetUserActiveAsync כדי למנוע שכפול קוד
         public async Task<bool> SoftDeleteUserAsync(int userId)
         {
-            using var conn = new MySqlConnection(_connectionString);
-            await conn.OpenAsync();
-
-            string sql = "UPDATE Users SET IsActive = FALSE WHERE UserID = @userId;";
-            using var cmd = new MySqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("@userId", userId);
-
-            bool deactivated = await cmd.ExecuteNonQueryAsync() > 0;
-            if (deactivated)
-            {
-                Console.WriteLine($"[Users] User {userId} deactivated (soft deleted)");
-            }
-            else
-            {
-                Console.WriteLine($"[Users] Soft delete failed: no user with id {userId}");
-            }
-            return deactivated;
+            return await SetUserActiveAsync(userId, false);
         }
 
-        // 12. ספירת משתמשים לפי תפקיד (GROUP BY עם JOIN)
+        // 13. ספירת משתמשים לפי תפקיד (GROUP BY עם JOIN)
         public async Task<Dictionary<string, int>> GetCountByRoleAsync()
         {
             var result = new Dictionary<string, int>();

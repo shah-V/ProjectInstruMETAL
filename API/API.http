@@ -60,3 +60,9 @@ Accept: application/json
 
 ### 9. מחיקת משתמש לפי ID
 DELETE {{API_HostAddress}}/api/users/11
+
+### 10. הקפאת משתמש (לדוגמה ID = 3 - שנה אם צריך לפי תוצאות בקשה 1)
+PUT {{API_HostAddress}}/api/users/3/active?isActive=false
+
+### 11. החזרת משתמש לפעילות
+PUT {{API_HostAddress}}/api/users/3/active?isActive=true

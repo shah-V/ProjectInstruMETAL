@@ -21,7 +21,7 @@ namespace API.Controllers
         {
             var users = await _userDb.GetAllUsersAsync();
 
-            // אבטחה: מניעת חשיפת הגיבובים ברשימת המשתמשים
+            // לא מחזירים גיבובי סיסמאות לצד הלקוח
             foreach (var user in users)
             {
                 user.Password = string.Empty;
@@ -38,9 +38,7 @@ namespace API.Controllers
             if (user == null)
                 return NotFound(new { message = "המשתמש לא נמצא" });
 
-            // אבטחה: מניעת חשיפת הגיבוב
             user.Password = string.Empty;
-
             return Ok(user);
         }
 
@@ -64,7 +62,7 @@ namespace API.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] User user)
         {
-            // נוסף בגרסה 11: בדיקת תקינות גם בשרת (הגנה מפני עקיפת הדף)
+            // ולידציה גם בצד השרת למניעת עקיפה של הטופס
             List<string> errors = UserValidator.Validate(user);
             if (errors.Count > 0)
             {
@@ -86,8 +84,6 @@ namespace API.Controllers
 
             int newId = await _userDb.AddUserAsync(user);
             user.Id = newId;
-
-            // אבטחה: מניעת חשיפת הגיבוב באובייקט המוחזר
             user.Password = string.Empty;
 
             return CreatedAtAction(nameof(GetById), new { id = newId }, user);
@@ -99,15 +95,13 @@ namespace API.Controllers
         {
             var user = await _userDb.CheckLoginAsync(request.Username, request.Password);
             if (user == null)
-                return Unauthorized(new { message = "שם משתמש או סיסמה שגויים" });
+                return Unauthorized(new { message = "שם משתמש או סיסמה שגויים" }); // הודעה זהה גם למשתמש מוקפא כדי לא לחשוף סטטוס חשבון
 
-            // אבטחה: מניעת חשיפת הגיבוב
             user.Password = string.Empty;
-
             return Ok(user);
         }
 
-        // PATCH: api/users/5/role
+        // PATCH: api/users/5/role?newRoleId=3
         [HttpPatch("{id}/role")]
         public async Task<IActionResult> UpdateRole(int id, [FromQuery] int newRoleId)
         {
@@ -116,6 +110,17 @@ namespace API.Controllers
                 return NotFound(new { message = "המשתמש לא נמצא" });
 
             return Ok(new { message = "תפקיד המשתמש עודכן בהצלחה" });
+        }
+
+        // PUT: api/users/5/active?isActive=false (הפעלה או הקפאה של משתמש)
+        [HttpPut("{id:int}/active")]
+        public async Task<IActionResult> SetActive(int id, [FromQuery] bool isActive)
+        {
+            bool updated = await _userDb.SetUserActiveAsync(id, isActive);
+            if (!updated)
+                return NotFound(new { message = "המשתמש לא נמצא" });
+
+            return Ok(new { message = isActive ? "המשתמש הופעל מחדש" : "המשתמש הועבר למצב לא פעיל" });
         }
 
         // PATCH: api/users/5/password
