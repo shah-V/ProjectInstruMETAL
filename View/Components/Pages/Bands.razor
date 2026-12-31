@@ -2,7 +2,7 @@
 @using Model
 @using View.Services
 @inject HttpClient Http
-@inject UserSession Session 
+@inject UserSession Session
 
 <PageTitle>להקות | instruMETAL</PageTitle>
 
@@ -30,11 +30,30 @@
         }
     </div>
 
+    <!-- שורת סינון וחיפוש (שאילתות נוספות) -->
+    <div class="flex flex-col sm:flex-row gap-4 bg-zinc-900/50 p-4 rounded-xl border border-purple-900/20">
+        <div class="flex-1">
+            <input type="text" class="w-full bg-zinc-900 border border-purple-900/50 rounded-lg px-4 py-2 text-white placeholder-zinc-500 focus:outline-none focus:border-purple-500 transition" placeholder="חפש להקה לפי שם..." @bind="searchQuery" />
+        </div>
+        <div class="sm:w-64">
+            <select class="w-full bg-zinc-900 border border-purple-900/50 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-purple-500 transition" @bind="selectedGenre">
+                <option value="">כל הז'אנרים (ללא סינון)</option>
+                @foreach (var g in genres)
+                {
+                    <option value="@g">@g</option>
+                }
+            </select>
+        </div>
+        <button class="bg-purple-700 hover:bg-purple-600 text-white px-6 py-2 rounded-lg text-sm font-medium transition shadow-lg shadow-purple-900/20 flex items-center justify-center gap-2" @onclick="LoadBands">
+            <span class="material-symbols-outlined text-sm">search</span>
+            סינון תוצאות
+        </button>
+    </div>
 
     @if (isLoading)
     {
         <div class="text-center py-12">
-            <p class="text-purple-400 text-sm animate-pulse">טוען להקות מהשרת...</p>
+            <p class="text-purple-400 text-sm animate-pulse">טוען נתונים מהשרת...</p>
         </div>
     }
     else if (!string.IsNullOrEmpty(errorMessage))
@@ -49,7 +68,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             @foreach (var band in bands)
             {
-                <div class="metal-card overflow-hidden group hover:scale-[1.02] transition-transform duration-300">
+                <div class="metal-card overflow-hidden group hover:scale-[1.02] transition-transform duration-300 border border-purple-900/20 rounded-xl bg-zinc-900/40">
                     <!-- תמונת הלהקה -->
                     <div class="h-48 w-full bg-zinc-900 relative border-b border-purple-900/30">
                         @if (band.ImageData != null && band.ImageData.Length > 0)
@@ -78,7 +97,7 @@
     else
     {
         <div class="text-center py-12">
-            <p class="text-zinc-500 text-sm">לא נמצאו להקות במאגר.</p>
+            <p class="text-zinc-500 text-sm">לא נמצאו להקות תואמות לחיפוש.</p>
         </div>
     }
 
@@ -86,6 +105,9 @@
 
 @code {
     private List<Band>? bands;
+    private List<string> genres = new();
+    private string searchQuery = "";
+    private string selectedGenre = "";
     private bool isLoading = true;
     private string? errorMessage;
 
@@ -93,8 +115,32 @@
     {
         try
         {
-            // פנייה ל-API שבנינו בשלב הקודם
-            bands = await Http.GetFromJsonAsync<List<Band>>("api/catalog/bands");
+            // משיכת רשימת הז'אנרים הקיימים למילוי ה-Select
+            var fetchedGenres = await Http.GetFromJsonAsync<List<string>>("api/catalog/genres");
+            if (fetchedGenres != null)
+            {
+                genres = fetchedGenres;
+            }
+            
+            // טעינת הלהקות הראשונית
+            await LoadBands();
+        }
+        catch (Exception)
+        {
+            errorMessage = "שגיאת תקשורת: לא ניתן לטעון את הנתונים כעת. ודא שה-API רץ.";
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadBands()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            // פנייה ל-API עם פרמטרי החיפוש והסינון (השאילתות הנוספות)
+            bands = await Http.GetFromJsonAsync<List<Band>>($"api/catalog/bands?search={searchQuery}&genre={selectedGenre}");
         }
         catch (Exception)
         {

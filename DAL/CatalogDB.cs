@@ -1,5 +1,6 @@
-﻿using MySql.Data.MySqlClient;
-using Model;
+﻿using Model;
+using MySql.Data.MySqlClient;
+using System.Data;
 
 namespace DAL
 {
@@ -101,6 +102,54 @@ namespace DAL
                 });
             }
             return songs;
+        }
+        public async Task<List<Band>> GetBandsAsync(string searchQuery = "", string genre = "")
+        {
+            var bands = new List<Band>();
+            using var connection = new MySqlConnection(_connectionString);
+            await connection.OpenAsync();
+
+            // בניית שאילתה דינמית לפי מה שהמשתמש הזין
+            string query = "SELECT * FROM Bands WHERE 1=1";
+            if (!string.IsNullOrWhiteSpace(searchQuery)) query += " AND Name LIKE @search";
+            if (!string.IsNullOrWhiteSpace(genre)) query += " AND Genre = @genre";
+
+            using var command = new MySqlCommand(query, connection);
+
+            // שימוש בפרמטרים להגנה מ-SQL Injection
+            if (!string.IsNullOrWhiteSpace(searchQuery)) command.Parameters.AddWithValue("@search", "%" + searchQuery + "%");
+            if (!string.IsNullOrWhiteSpace(genre)) command.Parameters.AddWithValue("@genre", genre);
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                bands.Add(new Band
+                {
+                    Id = reader.GetInt32("Id"),
+                    Name = reader.GetString("Name"),
+                    Genre = reader.GetString("Genre"),
+                    ImageData = reader["ImageData"] as byte[]
+                });
+            }
+            return bands;
+        }
+
+        public async Task<List<string>> GetGenresAsync()
+        {
+            var genres = new List<string>();
+            using var connection = new MySqlConnection(_connectionString);
+            await connection.OpenAsync();
+
+            // שאילתה נוספת שמביאה רק את הז'אנרים הייחודיים
+            string query = "SELECT DISTINCT Genre FROM Bands WHERE Genre IS NOT NULL";
+            using var command = new MySqlCommand(query, connection);
+            using var reader = await command.ExecuteReaderAsync();
+
+            while (await reader.ReadAsync())
+            {
+                genres.Add(reader.GetString(0));
+            }
+            return genres;
         }
     }
 }

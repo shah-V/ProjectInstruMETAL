@@ -52,5 +52,21 @@ namespace API.Controllers
             var songs = await _catalogDb.GetAllSongsAsync();
             return Ok(songs);
         }
+
+        [HttpGet]
+        public async Task<IActionResult> GetAllBands([FromQuery] string search = "", [FromQuery] string genre = "")
+        {
+            // מעביר את פרמטרי החיפוש ישירות ל-DAL
+            var bands = await _catalogDb.GetBandsAsync(search, genre);
+            return Ok(bands);
+        }
+
+        [HttpGet("genres")]
+        public async Task<IActionResult> GetGenres()
+        {
+            var genres = await _catalogDb.GetGenresAsync();
+            return Ok(genres);
+        }
     }
+
 }

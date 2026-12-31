@@ -66,3 +66,28 @@ PUT {{API_HostAddress}}/api/users/3/active?isActive=false
 
 ### 11. החזרת משתמש לפעילות
 PUT {{API_HostAddress}}/api/users/3/active?isActive=true
+
+### ==========================================
+### בדיקות עבור קטלוג הלהקות (Bands)
+### ==========================================
+
+### 1. שליפת כל הלהקות (ללא סינון)
+GET {{API_HostAddress}}/api/catalog/bands
+Accept: application/json
+
+### 2. שאילתה נוספת: חיפוש להקה לפי שם (למשל: מחרוזת "Me")
+GET {{API_HostAddress}}/api/catalog/bands?search=Me
+Accept: application/json
+
+### 3. שאילתה נוספת: סינון להקות לפי ז'אנר (למשל: "Heavy Metal")
+# שים לב שרווחים ב-URL נכתבים כ-%20
+GET {{API_HostAddress}}/api/catalog/bands?genre=Heavy%20Metal
+Accept: application/json
+
+### 4. שאילתה משולבת: חיפוש גם לפי שם וגם לפי ז'אנר
+GET {{API_HostAddress}}/api/catalog/bands?search=Iron&genre=Heavy%20Metal
+Accept: application/json
+
+### 5. שליפת רשימת כל הז'אנרים (ללא כפילויות - DISTINCT)
+GET {{API_HostAddress}}/api/catalog/genres
+Accept: application/json
