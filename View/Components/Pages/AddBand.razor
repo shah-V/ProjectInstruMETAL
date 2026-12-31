@@ -1,0 +1,161 @@
+﻿@page "/add-band"
+@using System.Net.Http.Json
+@using Model
+@using View.Services
+@inject HttpClient Http
+@inject NavigationManager NavManager
+@inject UserSession Session
+
+<PageTitle>הוספת להקה | instruMETAL</PageTitle>
+
+@if (!Session.IsLoggedIn || (Session.RoleId != 3 && Session.RoleId != 4))
+{
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 py-20 dir-rtl text-center">
+        <h2 class="text-red-500 text-2xl mb-4 font-bold">גישה נדחתה</h2>
+        <p class="text-zinc-400 mb-6">אין לך הרשאה לגשת לעמוד הוספת להקות.</p>
+        <button @onclick='() => NavManager.NavigateTo("/bands")' class="bg-purple-600 text-white px-6 py-2 rounded-lg font-medium transition hover:bg-purple-500">
+            חזרה ללהקות
+        </button>
+    </div>
+}
+else
+{
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 py-10 dir-rtl">
+        <div class="bg-zinc-900 border border-purple-900/30 rounded-xl p-6 sm:p-8 shadow-2xl">
+            
+            <!-- כותרת עליונה עם כפתור חזרה -->
+            <div class="border-b border-purple-900/20 pb-5 mb-6 flex justify-between items-center">
+                <div>
+                    <h2 class="text-2xl font-bold text-white flex items-center gap-2">
+                        <span class="material-symbols-outlined text-purple-400">library_add</span>
+                        הוספת להקה חדשה
+                    </h2>
+                    <p class="text-sm text-zinc-400 mt-1">טופס הוספת להקה לקטלוג (גישה למנהלים ומורים בלבד)</p>
+                </div>
+                <button @onclick='() => NavManager.NavigateTo("/bands")' class="text-zinc-400 hover:text-white transition" title="חזרה ללהקות">
+                    <span class="material-symbols-outlined text-3xl">close</span>
+                </button>
+            </div>
+
+            <EditForm Model="@newBand" OnValidSubmit="HandleValidSubmit">
+                <DataAnnotationsValidator />
+                
+                <div class="space-y-6">
+                    <!-- שם הלהקה -->
+                    <div>
+                        <label class="block text-sm font-medium text-purple-300 mb-2">שם הלהקה</label>
+                        <InputText @bind-Value="newBand.Name" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-white focus:border-purple-500 focus:ring-1 focus:ring-purple-500 outline-none transition" placeholder="לדוגמה: Metallica" required />
+                    </div>
+
+                    <!-- ז'אנר -->
+                    <div>
+                        <label class="block text-sm font-medium text-purple-300 mb-2">ז'אנר</label>
+                        <InputText @bind-Value="newBand.Genre" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-white focus:border-purple-500 focus:ring-1 focus:ring-purple-500 outline-none transition" placeholder="לדוגמה: Thrash Metal" />
+                    </div>
+
+                    <!-- העלאת תמונה -->
+                    <div>
+                        <label class="block text-sm font-medium text-purple-300 mb-2">תמונת להקה (חובה)</label>
+                        <div class="flex items-center gap-4">
+                            <label class="cursor-pointer bg-purple-900/40 hover:bg-purple-800/60 text-purple-200 px-4 py-2 rounded-lg border border-purple-700/50 transition flex items-center gap-2">
+                                <span class="material-symbols-outlined text-sm">upload</span>
+                                בחר תמונה מהמחשב...
+                                <InputFile OnChange="HandleFileSelected" accept="image/*" class="hidden" />
+                            </label>
+                            <span class="text-xs text-zinc-500">עד 5MB</span>
+                        </div>
+                    </div>
+
+                    <!-- תצוגה מקדימה -->
+                    @if (newBand.ImageData != null && newBand.ImageData.Length > 0)
+                    {
+                        <div class="mt-2 p-2 border border-zinc-800 rounded-lg bg-zinc-950 inline-block">
+                            <img src="data:image/jpeg;base64,@Convert.ToBase64String(newBand.ImageData)" class="h-32 w-auto object-cover rounded-md shadow-md" alt="תצוגה מקדימה" />
+                        </div>
+                    }
+
+                    <!-- הודעות מערכת -->
+                    @if (!string.IsNullOrEmpty(message))
+                    {
+                        <div class="p-3 rounded-lg @(isSuccess ? "bg-green-950/40 text-green-400 border border-green-800/50" : "bg-red-950/40 text-red-400 border border-red-800/50") text-sm">
+                            @message
+                        </div>
+                    }
+
+                    <!-- כפתור שמירה -->
+                    <div class="pt-4 flex justify-end">
+                        <button type="submit" disabled="@isSubmitting" class="bg-purple-600 hover:bg-purple-500 text-white px-6 py-2 rounded-lg font-medium transition flex items-center gap-2 disabled:opacity-50">
+                            @if (isSubmitting)
+                            {
+                                <span class="material-symbols-outlined animate-spin text-sm">sync</span>
+                                <span>שומר במסד הנתונים...</span>
+                            }
+                            else
+                            {
+                                <span class="material-symbols-outlined text-sm">save</span>
+                                <span>שמור להקה</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private Band newBand = new Band();
+    private string? message;
+    private bool isSuccess;
+    private bool isSubmitting = false;
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file != null)
+        {
+            long maxFileSize = 1024 * 1024 * 5;
+            using var stream = file.OpenReadStream(maxFileSize);
+            using var memoryStream = new MemoryStream();
+            await stream.CopyToAsync(memoryStream);
+            newBand.ImageData = memoryStream.ToArray();
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (newBand.ImageData == null || newBand.ImageData.Length == 0)
+        {
+            message = "חובה להעלות תמונה כדי להוסיף להקה.";
+            isSuccess = false;
+            return;
+        }
+
+        isSubmitting = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/catalog/bands", newBand);
+            
+            if (response.IsSuccessStatusCode)
+            {
+                message = "הלהקה נוספה בהצלחה!";
+                isSuccess = true;
+                newBand = new Band(); // איפוס הטופס
+            }
+            else
+            {
+                message = "שגיאה בשמירת הלהקה בשרת.";
+                isSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            message = $"שגיאת מערכת: {ex.Message}";
+            isSuccess = false;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

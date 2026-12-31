@@ -16,6 +16,7 @@ string dbConnectionString = connectionString.EndsWith(";")
 
 // רישום מחלקת ה-UserDB משכבת ה-DAL כ-Singleton
 builder.Services.AddSingleton(new DAL.UserDB(dbConnectionString));
+builder.Services.AddSingleton(new DAL.CatalogDB(dbConnectionString));
 
 var app = builder.Build();
 

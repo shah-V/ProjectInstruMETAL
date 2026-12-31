@@ -1,66 +1,147 @@
-﻿@* 
-   דף נוסף: מאגר השירים והטאבים הכללי (Songs Catalog)
-   תיאור: קטלוג חיפוש וסינון שירים הזמינים לתרגול עבור משתמשי המערכת.
-   הרשאות: מוגן למשתמשים מחוברים (RoleId >= 2).
-*@
-
+﻿@inject UserSession Session
 @page "/songs-catalog"
-@inject UserSession Session
+@using Model
+@inject HttpClient Http
 @inject NavigationManager Navigation
+
 
 <PageTitle>מאגר שירים | instruMETAL</PageTitle>
 
-@if (isAuthorized)
-{
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8 dir-rtl">
-        
-        <!-- כותרת הדף -->
-        <div class="border-b border-purple-900/20 pb-6">
-            <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                מאגר השירים והטאבים 🎶
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8 dir-rtl">
+
+    <!-- כותרת וחיפוש -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-purple-900/20 pb-5">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
+                <span class="material-symbols-outlined text-purple-400 text-3xl">library_music</span>
+                מאגר שירים וטאבים
             </h1>
-            <p class="text-xs sm:text-sm text-zinc-400 mt-1">
-                חפש וסנן שירים מתוך ספריית הטאבים הרשמית של המורים.
+            <p class="text-sm text-zinc-400 mt-2">
+                בחרו שיר והתחילו להתאמן. השתמשו בחיפוש כדי למצוא שירים או להקות ספציפיות.
             </p>
         </div>
 
-        <!-- סרגל חיפוש וסינון -->
-        <div class="metal-card p-4 flex flex-col md:flex-row items-center justify-between gap-4">
-            <div class="w-full md:w-1/2 relative">
-                <input type="text" placeholder="חפש לפי שם שיר, אמן או מורה..." class="w-full px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white pr-10" />
-                <span class="material-symbols-outlined absolute right-3 top-2.5 text-zinc-500">search</span>
-            </div>
-            <div class="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
-                <button class="px-3 py-1.5 rounded-lg bg-purple-700 text-white text-xs font-semibold">הכל</button>
-                <button class="px-3 py-1.5 rounded-lg bg-zinc-900 text-zinc-400 text-xs hover:text-white">Thrash Metal</button>
-                <button class="px-3 py-1.5 rounded-lg bg-zinc-900 text-zinc-400 text-xs hover:text-white">Heavy Metal</button>
-                <button class="px-3 py-1.5 rounded-lg bg-zinc-900 text-zinc-400 text-xs hover:text-white">Progressive</button>
-            </div>
-        </div>
-
-        <!-- גריד השירים -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <LessonCard Title="Master of Puppets" Artist="Metallica" TeacherName="אלכס גורדון" Genre="Thrash Metal" Bpm="212" Difficulty="מתקדם" ActionLabel="פציחת שיעור" />
-            <LessonCard Title="The Trooper" Artist="Iron Maiden" TeacherName="דניאל לוי" Genre="Heavy Metal" Bpm="160" Difficulty="בינוני" ActionLabel="פציחת שיעור" />
-            <LessonCard Title="Holy Wars" Artist="Megadeth" TeacherName="אלכס גורדון" Genre="Thrash Metal" Bpm="160" Difficulty="מתקדם" ActionLabel="פציחת שיעור" />
-            <LessonCard Title="Crazy Train" Artist="Ozzy Osbourne" TeacherName="יוסי כהן" Genre="Heavy Metal" Bpm="138" Difficulty="בינוני" ActionLabel="פציחת שיעור" />
-            <LessonCard Title="Pull Me Under" Artist="Dream Theater" TeacherName="אלכס גורדון" Genre="Progressive" Bpm="102" Difficulty="מומחה" ActionLabel="פציחת שיעור" />
-            <LessonCard Title="Paranoid" Artist="Black Sabbath" TeacherName="דניאל לוי" Genre="Heavy Metal" Bpm="164" Difficulty="מתחיל" ActionLabel="פציחת שיעור" />
+        <!-- תיבת חיפוש (מסננת את הרשימה בזמן אמת ללא פנייה נוספת לשרת) -->
+        <div class="w-full md:w-72 relative">
+            <input type="text"
+                   @bind="SearchQuery"
+                   @bind:event="oninput"
+                   placeholder="חיפוש שיר או להקה..."
+                   class="w-full pl-4 pr-10 py-2.5 bg-zinc-900/80 border border-zinc-800 rounded-xl text-sm text-white focus:outline-none focus:border-purple-500 transition-colors" />
+            <span class="material-symbols-outlined text-zinc-500 absolute top-1/2 right-3 -translate-y-1/2 pointer-events-none">search</span>
         </div>
     </div>
-}
+
+    @if (isLoading)
+    {
+        <div class="text-center py-12">
+            <p class="text-purple-400 text-sm animate-pulse">טוען שירים מהשרת...</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="p-4 rounded-xl bg-red-950/40 border border-red-500/30 text-red-300 text-sm text-center">
+            @errorMessage
+        </div>
+    }
+    else if (FilteredSongs != null && FilteredSongs.Count > 0)
+    {
+        <!-- טבלת שירים מעוצבת -->
+        <div class="metal-card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-right text-sm text-zinc-300">
+                    <thead class="bg-zinc-950/80 text-zinc-400 uppercase text-xs border-b border-purple-900/30">
+                        <tr>
+                            <th class="p-4 font-semibold">שם השיר</th>
+                            <th class="p-4 font-semibold">להקה</th>
+                            <th class="p-4 font-semibold">שנת יציאה</th>
+                            <th class="p-4 font-semibold text-center">פעולות</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-zinc-800/50">
+                        @foreach (var song in FilteredSongs)
+                        {
+                            <tr class="hover:bg-zinc-800/40 transition-colors">
+                                <td class="p-4 font-bold text-white text-base">@song.Name</td>
+                                <td class="p-4">@song.BandName</td>
+                                <td class="p-4 text-zinc-500">
+                                    @(song.ReleaseYear?.ToString() ?? "-")
+                                </td>
+                                <td class="p-4 text-center">
+                                    <td class="p-4 text-center">
+                             4           <button @onclick="() => GoToPractice(song.Id)" class="px-4 py-1.5 rounded bg-purple-950/60 border border-purple-500/30 text-purple-300 hover:bg-purple-900 hover:text-white transition-colors text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer">
+                                            <span class="material-symbols-outlined text-[16px]">play_arrow</span>
+                                            לאימון
+                                        </button>
+                                    </td>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="text-center py-12 metal-card">
+            <span class="material-symbols-outlined text-zinc-600 text-5xl mb-3">music_off</span>
+            <p class="text-zinc-400 text-sm">לא נמצאו שירים התואמים לחיפוש.</p>
+        </div>
+    }
+
+</div>
 
 @code {
-    private bool isAuthorized = false;
+    private List<Song>? allSongs;
+    private bool isLoading = true;
+    private string? errorMessage;
 
-    protected override void OnInitialized()
+    // מאפיין (Property) לניהול החיפוש בזמן אמת
+    private string _searchQuery = string.Empty;
+    private string SearchQuery
+    {
+        get => _searchQuery;
+        set
+        {
+            _searchQuery = value;
+            // אין צורך בפעולה נוספת, הסינון קורה אוטומטית במאפיין FilteredSongs
+        }
+    }
+
+    // רשימה מסוננת שמחושבת מחדש בכל פעם ש-SearchQuery משתנה או כשהדף מצויר מחדש
+    private List<Song>? FilteredSongs => string.IsNullOrWhiteSpace(SearchQuery)
+        ? allSongs
+        : allSongs?.Where(s =>
+            s.Name.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+            s.BandName.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
+          ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // שליפת כל השירים (כולל שמות הלהקות בעזרת ה-JOIN שעשינו ב-DAL)
+            allSongs = await Http.GetFromJsonAsync<List<Song>>("api/catalog/songs");
+        }
+        catch (Exception)
+        {
+            errorMessage = "שגיאת תקשורת: לא ניתן לטעון את מאגר השירים כעת. ודא שה-API רץ.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    private void GoToPractice(int songId)
     {
         if (!Session.IsLoggedIn)
         {
             Navigation.NavigateTo("login");
             return;
         }
-
-        isAuthorized = true;
+        
+        // כרגע מפנה לדף הסטודיו הכללי. בהמשך זה יהיה: practice-studio/{songId}
+        Navigation.NavigateTo("practice-studio");
     }
 }

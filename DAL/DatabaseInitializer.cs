@@ -20,8 +20,10 @@ namespace DAL
             // 3. הרצת יצירת הטבלאות, עדכון עמודות חסרות והזנת נתוני הבדיקה בתוך instruMETALDB
             await CreateTablesAsync(dbConnectionString);
             await AddProfileImageColumnAsync(dbConnectionString);
+            await AddBandImageColumnAsync(dbConnectionString); // <--- הפונקציה החדשה
             await SeedRolesAsync(dbConnectionString);
             await SeedUsersAsync(dbConnectionString);
+            await SeedCatalogAsync(dbConnectionString);
 
             // הודעה על סיום כל שלבי האתחול בהצלחה
             Console.WriteLine("[DB] Initialization finished, the server is ready for requests");
@@ -83,12 +85,12 @@ namespace DAL
                     FOREIGN KEY (RoleID) REFERENCES Roles(RoleID)
                 );",
 
-                // 3. טבלת להקות (Bands)
+                // 3. טבלת להקות (Bands) - שונתה לשמירת תמונה כ-BLOB
                 @"CREATE TABLE IF NOT EXISTS Bands (
                     BandID INT AUTO_INCREMENT PRIMARY KEY,
                     BandName VARCHAR(100) NOT NULL,
                     Genre VARCHAR(50),
-                    ImageUrl VARCHAR(255)
+                    ImageData MEDIUMBLOB NULL
                 );",
 
                 // 4. טבלת נגנים (Musicians) - מקושרת ל-Bands
@@ -151,7 +153,6 @@ namespace DAL
             using var conn = new MySqlConnection(dbConnectionString);
             await conn.OpenAsync();
 
-            // בודקים בטבלת המידע של השרת אם העמודה כבר קיימת כדי לא להריץ ALTER TABLE יותר מפעם אחת
             string checkSql = @"
                 SELECT COUNT(*) FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Users' AND COLUMN_NAME = 'ProfileImage';";
@@ -163,12 +164,50 @@ namespace DAL
                 return;
             }
 
-            // MEDIUMBLOB מאפשר שמירה עד 16MB (לעומת BLOB שמוגבל ל-64KB), ו-NULL אומר שמשתמש חדש מתחיל בלי תמונה
             string alterSql = "ALTER TABLE Users ADD COLUMN ProfileImage MEDIUMBLOB NULL;";
             using var alterCmd = new MySqlCommand(alterSql, conn);
             await alterCmd.ExecuteNonQueryAsync();
 
             Console.WriteLine("[DB] Added column ProfileImage to Users");
+        }
+
+        // חדש: הוספת עמודת ImageData לטבלת Bands (והסרת עמודת ImageUrl הישנה אם קיימת)
+        private static async Task AddBandImageColumnAsync(string dbConnectionString)
+        {
+            using var conn = new MySqlConnection(dbConnectionString);
+            await conn.OpenAsync();
+
+            string checkSql = @"
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Bands' AND COLUMN_NAME = 'ImageData';";
+
+            using var checkCmd = new MySqlCommand(checkSql, conn);
+            long count = Convert.ToInt64(await checkCmd.ExecuteScalarAsync());
+            if (count > 0)
+            {
+                return; // העמודה כבר קיימת
+            }
+
+            // הוספת העמודה החדשה
+            string alterAddSql = "ALTER TABLE Bands ADD COLUMN ImageData MEDIUMBLOB NULL;";
+            using var alterAddCmd = new MySqlCommand(alterAddSql, conn);
+            await alterAddCmd.ExecuteNonQueryAsync();
+
+            // בדיקה אם קיימת העמודה הישנה "ImageUrl", ואם כן - הסרתה
+            string checkUrlSql = @"
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Bands' AND COLUMN_NAME = 'ImageUrl';";
+            using var checkUrlCmd = new MySqlCommand(checkUrlSql, conn);
+            long hasUrlCount = Convert.ToInt64(await checkUrlCmd.ExecuteScalarAsync());
+
+            if (hasUrlCount > 0)
+            {
+                string dropUrlSql = "ALTER TABLE Bands DROP COLUMN ImageUrl;";
+                using var dropUrlCmd = new MySqlCommand(dropUrlSql, conn);
+                await dropUrlCmd.ExecuteNonQueryAsync();
+            }
+
+            Console.WriteLine("[DB] Updated Bands table for BLOB images");
         }
 
         // הכנסת תפקידי ברירת מחדל
@@ -207,15 +246,11 @@ namespace DAL
 
             if (count == 0)
             {
-                // הגדרת משתמשי הבדיקה כולל admin, teacher ו-user לפי המדריך
                 var usersToSeed = new[]
                 {
-                    // משתמשי ליבה לפי הנחיות המדריך (עם סיסמה זהה לשם המשתמש)
-                    new { Username = "admin", Email = "admin@instrumental.com", PlainPassword = "admin", RoleId = 4 },     // Admin
-                    new { Username = "teacher", Email = "teacher@instrumental.com", PlainPassword = "teacher", RoleId = 3 }, // Teacher
-                    new { Username = "user", Email = "user@instrumental.com", PlainPassword = "user", RoleId = 2 },         // Student
-
-                    // משתמשי בדיקה נוספים
+                    new { Username = "admin", Email = "admin@instrumental.com", PlainPassword = "admin", RoleId = 4 },
+                    new { Username = "teacher", Email = "teacher@instrumental.com", PlainPassword = "teacher", RoleId = 3 },
+                    new { Username = "user", Email = "user@instrumental.com", PlainPassword = "user", RoleId = 2 },
                     new { Username = "teacher1", Email = "teacher1@school.com", PlainPassword = "123456", RoleId = 3 },
                     new { Username = "teacher2", Email = "teacher2@school.com", PlainPassword = "123456", RoleId = 3 },
                     new { Username = "student1", Email = "student1@school.com", PlainPassword = "123456", RoleId = 2 },
@@ -234,7 +269,6 @@ namespace DAL
                     using var cmd = new MySqlCommand(insertSql, conn);
                     cmd.Parameters.AddWithValue("@username", u.Username);
                     cmd.Parameters.AddWithValue("@email", u.Email);
-                    // גיבוב הסיסמה באמצעות BCrypt לפני השמירה במסד הנתונים
                     cmd.Parameters.AddWithValue("@passwordHash", BCrypt.Net.BCrypt.HashPassword(u.PlainPassword));
                     cmd.Parameters.AddWithValue("@roleId", u.RoleId);
                     await cmd.ExecuteNonQueryAsync();
@@ -246,6 +280,62 @@ namespace DAL
             {
                 Console.WriteLine($"[DB] Users table already has {count} users, no seed users added");
             }
+        }
+
+        // הכנסת נתוני התחלה לקטלוג: כלי נגינה, להקות, שירים ונגנים
+        private static async Task SeedCatalogAsync(string connectionString)
+        {
+            using var conn = new MySqlConnection(connectionString);
+            await conn.OpenAsync();
+
+            string checkSql = "SELECT COUNT(*) FROM Bands;";
+            using var checkCmd = new MySqlCommand(checkSql, conn);
+            long count = Convert.ToInt64(await checkCmd.ExecuteScalarAsync());
+
+            if (count > 0)
+            {
+                Console.WriteLine("[DB] Catalog tables already filled");
+                return;
+            }
+
+            // 1. כלי נגינה
+            string insertInstruments = "INSERT INTO Instruments (InstrumentName) VALUES ('Electric Guitar'), ('Bass Guitar'), ('Drums'), ('Vocals'), ('Keyboard');";
+            using var cmdInstruments = new MySqlCommand(insertInstruments, conn);
+            await cmdInstruments.ExecuteNonQueryAsync();
+
+            // 2. להקות - הוסרו ה-URL מה-INSERT כי העמודה שונתה ל-BLOB, נוסיף אותן ללא תמונה בהתחלה
+            string insertBands = @"
+                INSERT INTO Bands (BandName, Genre) VALUES 
+                ('Metallica', 'Thrash Metal'),
+                ('Iron Maiden', 'Heavy Metal'),
+                ('Gojira', 'Progressive/Death Metal');";
+            using var cmdBands = new MySqlCommand(insertBands, conn);
+            await cmdBands.ExecuteNonQueryAsync();
+
+            // 3. שירים
+            string insertSongs = @"
+                INSERT INTO Songs (BandID, SongName, ReleaseYear) VALUES 
+                (1, 'Master of Puppets', 1986),
+                (1, 'Enter Sandman', 1991),
+                (2, 'The Trooper', 1983),
+                (2, 'Fear of the Dark', 1992),
+                (3, 'Stranded', 2016),
+                (3, 'Silvera', 2016);";
+            using var cmdSongs = new MySqlCommand(insertSongs, conn);
+            await cmdSongs.ExecuteNonQueryAsync();
+
+            // 4. נגנים מובילים
+            string insertMusicians = @"
+                INSERT INTO Musicians (BandID, FullName, RoleInBand) VALUES 
+                (1, 'James Hetfield', 'Rhythm Guitar & Vocals'),
+                (1, 'Kirk Hammett', 'Lead Guitar'),
+                (2, 'Bruce Dickinson', 'Vocals'),
+                (2, 'Steve Harris', 'Bass'),
+                (3, 'Joe Duplantier', 'Rhythm Guitar & Vocals');";
+            using var cmdMusicians = new MySqlCommand(insertMusicians, conn);
+            await cmdMusicians.ExecuteNonQueryAsync();
+
+            Console.WriteLine("[DB] Catalog seed data (Bands, Songs, Instruments, Musicians) added successfully");
         }
     }
 }
